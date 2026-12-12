@@ -2,7 +2,7 @@
   "version": 2,
   "name": "Drift rear",
   "short": "DR",
-  "source": "content\\cars\\common_phsx\\tyres\\road\\road_265_30_19.tyre",
+  "source": "content\\cars\\common_phsx\\tyres\\road\\road_265_30_19_li93.tyre",
   "values": {
     "tyre_grip_lateral": 1.1993119,
     "tyre_grip_longitudinal": 1.265897,

@@ -2,7 +2,7 @@
   "version": 2,
   "name": "Drift front",
   "short": "DF",
-  "source": "content\\cars\\common_phsx\\tyres\\road\\road_235_35_19.tyre",
+  "source": "content\\cars\\common_phsx\\tyres\\road\\road_235_35_19_li91.tyre",
   "values": {
     "tyre_grip_lateral": 1.353434,
     "tyre_grip_longitudinal": 1.326,

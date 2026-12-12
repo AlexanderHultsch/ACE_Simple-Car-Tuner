@@ -192,10 +192,21 @@ def _find_ci(root, parts):
     return cur if os.path.isfile(kspkg.long_path(cur)) else None
 
 
+def in_package(package, parts):
+    """Whether the package table lists the file (path parts, case ignored)."""
+    wanted = "\\".join(parts).lower()
+    with open(package, "rb") as f:
+        entries = kspkg.read_table(f)[1]
+    return any(e["path"].lower() == wanted and not e["flags"] & kspkg.FLAG_DIR for e in entries)
+
+
 def find_file(work, game_path, package):
     """Local path of a tyre file: the copy in an extracted car's base folder, else <work>/tyre_files/<game path>
-    (extracted from the package when it is not there yet); ValueError when there is none."""
+    (extracted from the package when it is not there yet); ValueError when there is none. When the package is there, a file it
+    does not list (an old extracted copy) is not found."""
     parts = _parts(game_path)
+    if os.path.isfile(package) and not in_package(package, parts):
+        raise ValueError("%s not found in %s" % (game_path, package))
     try:
         cars = sorted(os.listdir(kspkg.long_path(work)))
     except OSError:
@@ -259,28 +270,38 @@ def find_files(work, game_paths, package):
     the extracted tyre files and one read of the package table; a file that is in neither place is extracted into <work>/tyre_files
     (when the package is there); a path that cannot be had (not in the package, unreadable, unsafe) is left out."""
     local = _local_tyres(work)
-    out, missing = {}, []
-    for path in game_paths:
-        hit = local.get(norm(path))
-        if hit:
-            out[norm(path)] = hit
-        else:
-            missing.append(path)
-    if not missing or not os.path.isfile(package):
-        return out
+    if not os.path.isfile(package):
+        return {norm(p): local[norm(p)] for p in game_paths if norm(p) in local}
     folder = os.path.join(work, "tyre_files")
+    out = {}
     with open(package, "rb") as f:
         key, entries, _ = kspkg.read_table(f)
         by_path = {e["path"].lower(): e for e in entries if not e["flags"] & kspkg.FLAG_DIR}
-        for path in missing:
+        for path in game_paths:
             try:
-                parts = _parts(path)
-                e = by_path.get("\\".join(parts).lower())
-                if e is not None:
-                    out[norm(path)] = kspkg.plain_path(_extract(f, key, e, folder, parts))
+                parts = _parts(path) if norm(path) not in local else None
+                e = by_path.get(norm(path) if parts is None else "\\".join(parts).lower())
+                if e is None:
+                    continue
+                out[norm(path)] = local[norm(path)] if parts is None else kspkg.plain_path(_extract(f, key, e, folder, parts))
             except (ValueError, OSError):
                 continue
     return out
+
+
+def package_names(index):
+    """{norm(path): path as the package lists it} of the tyre entries of read_index."""
+    return {norm(t["path"]): t["path"] for t in index}
+
+
+def renamed_candidates(names, path):
+    """The package files (as package_names lists them, sorted) that are the tyre file of path with a load index added to its name
+    ("<stem>_li<digits>.tyre" in the same folder, case ignored)."""
+    folder, _, name = path.replace("/", "\\").rpartition("\\")
+    if not name.lower().endswith(".tyre"):
+        return []
+    pattern = re.compile(re.escape(norm(folder + "\\" + name[:-len(".tyre")])) + r"_li\d+\.tyre")
+    return sorted(listed for key, listed in names.items() if pattern.fullmatch(key))
 
 
 def same_size(a, b):

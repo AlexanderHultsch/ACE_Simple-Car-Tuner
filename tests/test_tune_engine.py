@@ -23,6 +23,7 @@ import tune
 
 REAL_LOAD_CATALOGUE = tune.load_catalogue
 REAL_RENAME = os.rename
+REAL_PACK = kspkg.cmd_pack
 CAR_NOTE = "note: car file: data/x.car renamed to data/CarData.car (the paint shop of a mod car expects that name)"
 USAGE = tune.__doc__.split("\n\n")[1]
 GAME_SHARED = "content\\cars\\common_phsx\\"
@@ -3488,6 +3489,89 @@ class TestApply(CarCase):
         self.apply(self.settings(), install=False, mods_dir=str(mods))
         self.assertFalse(mods.exists())
 
+    def game_package(self, *names):
+        """A game package that lists the files names (game paths) with placeholder bytes."""
+        src = self.d / "game_src"
+        for n in names:
+            self.write(str(src.joinpath(*n.split("\\"))), b"x", binary=True)
+        pkg = str(self.d / "content.kspkg")
+        with contextlib.redirect_stdout(io.StringIO()):
+            REAL_PACK(str(src), pkg)
+        return pkg
+
+    @staticmethod
+    def named(*paths):
+        """File bytes that name the game paths the way a protobuf file does (length byte, then the text)."""
+        return b"".join(bytes([len(p)]) + p.encode() for p in paths)
+
+    def apply_naming(self, game, *paths, **kw):
+        """Apply with a clone that has a file naming the game paths; the game package is game."""
+        def build(car_dir, new_id, out_dir, *rest, **more):
+            self.build(car_dir, new_id, out_dir, *rest, **more)
+            self.write(os.path.join(out_dir, "content", "cars", new_id, "data", "refs.bin"), self.named(*paths), binary=True)
+            return list(self.notes)
+        self.patch(clone_car, "build", build)
+        self.game = game
+        return self.apply(self.settings(), **kw)
+
+    TYRE_OLD = GAME_SHARED + "tyres\\road\\road_235_35_19.tyre"
+    TYRE_NEW = GAME_SHARED + "tyres\\road\\road_235_35_19_li91.tyre"
+
+    def test_a_game_file_the_package_lacks_fails_before_the_pack_and_the_install(self):
+        pkg = self.game_package(self.TYRE_NEW)
+        mods = self.d / "mods"
+        with self.assertRaises(ValueError) as cm:
+            self.apply_naming(pkg, self.TYRE_OLD, self.TYRE_NEW, install=True, mods_dir=str(mods))
+        self.assertIn("nothing is installed", str(cm.exception))
+        self.assertIn(self.TYRE_OLD.lower(), str(cm.exception))
+        self.assertIn("(named by content\\cars\\ax_x\\data\\refs.bin)", str(cm.exception))
+        self.assertNotIn(self.TYRE_NEW, str(cm.exception))
+        self.assertEqual([c[0] for c in self.calls], ["build"])
+        self.assertFalse(mods.exists())
+
+    def test_the_error_names_the_saved_tyre_choice_that_caused_the_missing_tyre(self):
+        pkg = self.game_package(self.TYRE_NEW)
+        tune.save_state(self.work, "ks_x", {tune.TYRE_KEY: {"sets": [{"front": "game:" + self.TYRE_OLD, "rear": "game:" + self.TYRE_OLD}],
+                                                            "split": False, "start_front": "game:" + self.TYRE_OLD, "start_rear": "game:" + self.TYRE_OLD}})
+        self.patch(tune, "tyre_plan", lambda *a: {"fronts": ["game:" + self.TYRE_OLD], "rears": ["game:" + self.TYRE_OLD]})
+        self.patch(tune, "start_tyre_edits", lambda *a: None)
+        self.patch(tune, "write_tyres", lambda *a: [])
+        with self.assertRaises(ValueError) as cm:
+            self.apply_naming(pkg, self.TYRE_OLD)
+        self.assertIn("the tyre %s is not in the game any more, run tyres-update or choose another tyre" % self.TYRE_OLD, str(cm.exception))
+
+    def test_only_the_first_missing_paths_are_named(self):
+        pkg = self.game_package(self.TYRE_NEW)
+        paths = [GAME_SHARED + "tyres\\road\\gone%d.tyre" % i for i in range(8)]
+        with self.assertRaises(ValueError) as cm:
+            self.apply_naming(pkg, *paths)
+        self.assertIn("8 file(s)", str(cm.exception))
+        self.assertIn("(and 3 more)", str(cm.exception))
+        self.assertEqual(str(cm.exception).count("gone"), 5)
+
+    def test_present_files_in_any_case_pass_and_the_install_happens(self):
+        pkg = self.game_package(self.TYRE_NEW)
+        res = self.apply_naming(pkg, self.TYRE_NEW.upper().replace("\\", "/"), install=True, mods_dir=str(self.d / "mods"))
+        self.assertEqual(res["game_files"], None)
+        self.assertTrue(os.path.isfile(res["installed"]))
+
+    def test_the_own_files_of_the_build_and_the_files_of_other_cars_are_not_checked(self):
+        pkg = self.game_package(self.TYRE_NEW)
+        res = self.apply_naming(pkg, "content\\cars\\ax_x\\data\\tyres\\own_mine.tyre", "content\\cars\\ks_other\\data\\a.tyre")
+        self.assertIsNone(res["game_files"])
+
+    def test_without_a_game_package_nothing_is_checked_and_the_note_says_so(self):
+        res = self.apply_naming(str(self.d / "none.kspkg"), self.TYRE_OLD)
+        self.assertEqual(res["game_files"], "note: game files not checked: no game package")
+        self.assertIn("note: game files not checked: no game package", tune.change_lines(res))
+
+    def test_without_install_a_missing_game_file_fails_the_build_too(self):
+        pkg = self.game_package(self.TYRE_NEW)
+        with self.assertRaisesRegex(ValueError, "nothing is installed"):
+            self.apply_naming(pkg, self.TYRE_OLD, install=False)
+        self.assertEqual([c[0] for c in self.calls], ["build"])
+        self.assertFalse(os.path.exists(os.path.join(self.work, "ks_x", "build", "ax_x")))
+
     def test_the_result_names_the_tune_and_its_suffix(self):
         res = self.apply(self.settings(), {"name_suffix": "_TUNED"})
         self.assertEqual((res["tune"], res["new_id"], res["name_suffix"]), ("ax_x", "ax_x", "_TUNED"))
@@ -4628,7 +4712,7 @@ class TestUsageText(unittest.TestCase):
     def test_every_usage_line_is_a_command_main_dispatches(self):
         commands = [line.split()[2] for line in self.usage_lines()]
         self.assertEqual(commands, ["cars", "init", "defaults", "variants", "versions", "version-add", "version-rename", "version-lock", "version-unlock", "set", "unset", "show", "apply", "duplicate", "tyres", "tyre-index",
-                                    "tyre-new", "tyre-show", "tyre-set", "tyre-unset", "tyre-delete", "tyres-convert", "garage", "garage-set", "garage-reset", "turbo-donors",
+                                    "tyre-new", "tyre-show", "tyre-set", "tyre-unset", "tyre-delete", "tyres-convert", "tyres-update", "garage", "garage-set", "garage-reset", "turbo-donors",
                                     "turbo-add", "turbo-remove", "turbo-kit", "sounds", "sound-set", "sound-reset"])
         self.assertEqual(list(tune.COMMANDS), commands)
         for cmd in commands:

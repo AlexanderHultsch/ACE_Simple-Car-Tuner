@@ -23,6 +23,7 @@ usage:
   python tools/tune.py tyre-unset   <id> <setting> [--work <dir>]
   python tools/tune.py tyre-delete  <id> [--work <dir>]
   python tools/tune.py tyres-convert --name <text> [--tune ID | --draft] [--version ID] [--car ID] [--game <content.kspkg>] [--work <dir>]
+  python tools/tune.py tyres-update [--dry-run] [--game <content.kspkg>] [--work <dir>]
   python tools/tune.py garage       [--tune ID | --draft] [--car ID] [--work <dir>]
   python tools/tune.py garage-set   <file> [--tune ID | --draft] [--car ID] [--game <content.kspkg>] [--work <dir>]
   python tools/tune.py garage-reset [--tune ID | --draft] [--car ID] [--work <dir>]
@@ -283,6 +284,12 @@ tyres-convert: turns the saved values of the old Tyres section of a state (the 2
           are edited in the Tyre Creator: choose or create a tyre there"); a saved value is still applied (apply adds a note
           that names tyres-convert) and unset removes it. The settings carry "ui": "hidden", so the page shows no Tyres group.
 tyre-delete:  removes a library tyre that no modded car uses.
+tyres-update: after a game update that renamed tyre files (road_235_35_19.tyre became road_235_35_19_LI91.tyre; library function
+          update_tyre_names): every game path of an own tyre (source) and of a saved tyre choice (the base, drafts, tunes and every version
+          of every tune) that the game package does not list is replaced by the one package file whose name is the old name plus
+          "_li<digits>" in the same folder, written as the package lists it; the values of own tyres stay. Several such files or none: the
+          path stays and is listed as ambiguous or missing. A locked version is listed, not changed. --dry-run changes nothing. Needs the
+          game package.
 garage:       shows the tyre choice of the car: the sets, the front and the rear tyres with the start tyre, or the default (the car's
           own tyres). The commands take --car, --tune and --draft like show.
 garage-set:   sets the choice from a JSON file with the object of "_tyres" above; every key is checked (a game tyre of tyre-index,
@@ -396,6 +403,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import car_json  # noqa: E402
 import clone_car  # noqa: E402
 import kspkg  # noqa: E402
+import refgraph  # noqa: E402
 import sounds  # noqa: E402
 import tyre_sets  # noqa: E402
 from kspkg import parse_args  # noqa: E402
@@ -3093,6 +3101,46 @@ def add_version_parts(part, new_id, parts):
     save_msg(path, name, actor)
 
 
+CHECK_SHOWN = 5
+
+
+def other_car_path(ref):
+    """Whether a lower case game path lies in the folder of a car other than the shared ones (content\\cars\\common_*): the game data of a
+    car names files of other cars that the game does not have, so those paths are not checked."""
+    parts = ref.split("\\")
+    return len(parts) >= 3 and parts[:2] == ["content", "cars"] and not parts[2].startswith("common_")
+
+
+def check_game_files(part, new_id, game, tyre_keys=()):
+    """Check the built car in the folder part against the game package before it is packed: every path outside the car's own folder
+    that a file of the build names (refgraph.find_refs, the exact ones; paths into the folder of another car are not checked, see
+    other_car_path) and that is not a file of the build must be listed in the package table. tyre_keys are the tyre keys of the saved
+    choices, to name the choice that caused a missing tyre. Raises ValueError naming the first missing paths; without the package
+    returns the note that nothing was checked, else []."""
+    if not os.path.isfile(game):
+        return ["note: game files not checked: no game package"]
+    with open(game, "rb") as f:
+        listed = {e["path"].replace("/", "\\").lower() for e in kspkg.read_table(f)[1]}
+    files, dirs, refs, fallback = refgraph.scan(pathlib.Path(kspkg.long_path(part)))
+    own = dirs | {f.lower() for f in files}
+    mine = "content\\cars\\%s\\" % new_id.lower()
+    missing = {}
+    for rel in sorted(refs, key=str.lower):
+        for ref in sorted(refs[rel] - fallback[rel]):
+            if ref in missing or ref.startswith(mine) or ref in own or ref in listed or other_car_path(ref):
+                continue
+            if not any(p.startswith(ref + "\\") for p in listed):
+                missing[ref] = rel
+    if not missing:
+        return []
+    keys = {tyre_sets.norm(k[len(GAME_KEY):]): k[len(GAME_KEY):] for k in tyre_keys if k.startswith(GAME_KEY)}
+    lines = ["the tyre %s is not in the game any more, run tyres-update or choose another tyre" % keys[ref] if ref in keys
+             else "%s (named by %s)" % (ref, rel) for ref, rel in list(missing.items())[:CHECK_SHOWN]]
+    more = len(missing) - CHECK_SHOWN
+    raise ValueError("the game does not have %d file(s) the car names, nothing is installed: %s%s" % (
+        len(missing), "; ".join(lines), " (and %d more)" % more if more > 0 else ""))
+
+
 def pack_build(work, new_id, part, out_dir):
     """Pack the .partial folder and put it in place of the previous build. Returns the path of the package."""
     quietly(kspkg.cmd_pack, part, os.path.join(part, new_id + ".kspkg"))
@@ -3302,7 +3350,7 @@ def change_lines(res):
         elif "changes" in v:
             block = changes_lines(v["changes"], "this version", "its last", "    ")
             lines += ["version %s (%s): %s" % (v["id"], v["name"], block[0])] + block[1:]
-    return lines + res["notes"]
+    return lines + res["notes"] + ([res["game_files"]] if res.get("game_files") else [])
 
 
 def build_state(work, car_id, new_id, out_dir, plan, cat, game):
@@ -3399,7 +3447,7 @@ def build_versions(work, car_id, new_id, part, versions, plans, kept, cat, game)
 
 
 def apply(work, car_id, new_id=None, install=True, mods_dir=None, catalogue=None, game=DEFAULT_GAME):
-    """Build the modded car new_id (default: the default tune) of a stock car from its saved state and, with install, install the package. Each unlocked version of the tune is built too and merged into the package as a further mechanical preset (see build_versions); a locked version (lock_version) is not built: the files of its kept build (kept_build) are copied into the package byte for byte, its preset and parts listed as for a built one, and its build/ and snapshot.json stay as they are; a locked version whose kept build is missing or damaged is an error before anything is written. The snapshot is the base's. A version that the game would not show (check_versions) stops the apply before the pack. Returns {new_id, tune, name_suffix, build_dir, package, size, applied, notes, sounds, changes, versions, installed, backup}. A state (the base, or an unlocked version with its name in front) that holds saved values of the old Tyres section and no tyre choice adds the note "this car still has saved tyre values of the old Tyres section (N): convert them with tyres-convert" once; they are built as before. Raises ValueError before anything is written when the state cannot be applied (see apply_plan); a failed build keeps the previous one."""
+    """Build the modded car new_id (default: the default tune) of a stock car from its saved state and, with install, install the package. Each unlocked version of the tune is built too and merged into the package as a further mechanical preset (see build_versions); a locked version (lock_version) is not built: the files of its kept build (kept_build) are copied into the package byte for byte, its preset and parts listed as for a built one, and its build/ and snapshot.json stay as they are; a locked version whose kept build is missing or damaged is an error before anything is written. The snapshot is the base's. A version that the game would not show (check_versions) stops the apply before the pack. Returns {new_id, tune, name_suffix, build_dir, package, size, applied, notes, sounds, changes, versions, installed, backup, game_files}. Before the pack every game path the car names outside its own folder must be in the game package (check_game_files, also without install): else ValueError, nothing is installed and the previous build stays; game_files is the note "game files not checked: no game package" when the package is not there, else None. A state (the base, or an unlocked version with its name in front) that holds saved values of the old Tyres section and no tyre choice adds the note "this car still has saved tyre values of the old Tyres section (N): convert them with tyres-convert" once; they are built as before. Raises ValueError before anything is written when the state cannot be applied (see apply_plan); a failed build keeps the previous one."""
     cat = catalogue or load_catalogue()
     new_id = new_id or new_id_for(car_id)
     plan = apply_plan(work, car_id, new_id, install, mods_dir, cat, game=game)
@@ -3416,6 +3464,8 @@ def apply(work, car_id, new_id=None, install=True, mods_dir=None, catalogue=None
     notes += old_tyre_notes(load_state(work, car_id, new_id), cat) + more + ignored_shared_notes(versions, version_states, cat, plan["rows"])
     notes += [n for v, st in zip(versions, version_states) if st is not None for n in old_tyre_notes(st, cat, "version %s (%s): " % (v["id"], v["name"]))]
     check_versions(part, new_id, versions, [b["preset"] for b in built])
+    keys = [k for p in [plan] + version_plans if p is not None and p["garage"] for k in p["garage"]["fronts"] + p["garage"]["rears"]]
+    skipped = check_game_files(part, new_id, game, keys)
     pkg = pack_build(work, new_id, part, out_dir)
     records = []
     for v, vplan, vstate, b, entry in zip(versions, version_plans, version_states, built, merged):
@@ -3431,7 +3481,8 @@ def apply(work, car_id, new_id=None, install=True, mods_dir=None, catalogue=None
     for version, b, record in records:
         store_version_build(work, car_id, new_id, version, out_dir, b, record)
     result = {"new_id": new_id, "tune": new_id, "name_suffix": meta["name_suffix"], "build_dir": out_dir, "package": pkg, "size": os.path.getsize(pkg),
-              "applied": applied, "notes": notes, "sounds": changed_sounds, "changes": changes, "versions": merged, "installed": None, "backup": None}
+              "applied": applied, "notes": notes, "sounds": changed_sounds, "changes": changes, "versions": merged, "installed": None, "backup": None,
+              "game_files": skipped[0] if skipped else None}
     if install:
         result["backup"], result["installed"] = install_package(work, pkg, plan["mods"])
     return result
@@ -4218,6 +4269,105 @@ def delete_tyre(work, tyre_id):
             for u in users)))
     os.remove(kspkg.long_path(tyre_path(work, tyre_id)))
     return {"id": tyre_id, "deleted": True}
+
+
+def remap_choice(choice, mapping):
+    """The tyre choice (parse_choice form) with every key of mapping ({norm(key): new key}) replaced; a tyre or a set that is then
+    listed twice stays once, at its first place."""
+    def new(key):
+        return mapping.get(tyre_sets.norm(key), key)
+
+    if choice["split"]:
+        out = {"split": True, "fronts": tyre_sets.unique_paths([new(k) for k in choice["fronts"]]),
+               "rears": tyre_sets.unique_paths([new(k) for k in choice["rears"]])}
+    else:
+        pairs = [(new(s["front"]), new(s["rear"])) for s in choice["sets"]]
+        seen = set()
+        sets = []
+        for front, rear in pairs:
+            if (tyre_sets.norm(front), tyre_sets.norm(rear)) not in seen:
+                seen.add((tyre_sets.norm(front), tyre_sets.norm(rear)))
+                sets.append({"front": front, "rear": rear})
+        out = {"sets": sets, "split": False}
+    out.update(start_front=new(choice["start_front"]), start_rear=new(choice["start_rear"]))
+    return parse_choice(out)
+
+
+def tyre_state_files(work):
+    """Every saved state that can hold a tyre choice: (label, car, tune, version, locked) for the base of the default tune and its versions,
+    the other tunes with their versions and the draft of each stock car (the order of tyre_users)."""
+    found = []
+    for car_id in car_folders(work):
+        default = new_id_for(car_id)
+        folder = os.path.join(car_work(work, car_id), TUNES)
+        names = sorted(os.listdir(kspkg.long_path(folder))) if os.path.isdir(kspkg.long_path(folder)) else []
+        others = [n for n in names if n != default and is_tune_id(work, car_id, n)]
+        for label, tune in [(default, None)] + [(n, n) for n in others] + [(DRAFT, DRAFT)]:
+            found.append(("%s (draft)" % car_id if tune == DRAFT else "%s / %s" % (car_id, label), car_id, tune, None, False))
+            for v in [] if tune == DRAFT else list_versions(work, car_id, tune):
+                found.append(("%s / %s / %s" % (car_id, label, v["id"]), car_id, tune, v["id"], v["locked"]))
+    return found
+
+
+def update_tyre_names(work, game=DEFAULT_GAME, dry_run=False):
+    """Follow the renamed tyre files of a game update (road_235_35_19.tyre became road_235_35_19_LI91.tyre): every game path of a library
+    tyre (its source) and of a saved tyre choice (the "_tyres" of the base, the drafts, the tunes and every version of every tune: the keys of
+    sets, fronts, rears, start_front, start_rear) that the game package does not list is replaced by the one package file of the same folder
+    whose name is the old name plus "_li<digits>" (case ignored), written as the package lists it; the values of library tyres stay. A
+    path with several such files (ambiguous) or none (missing) stays. A tyre or a set that is listed twice after the change stays once,
+    in order. A locked version is not changed. With dry_run nothing is written. Returns {changed: [{where, old, new}], ambiguous: [{where,
+    old, candidates}], missing: [{where, old}], locked: [{where, old, new}] (the changes a locked version would need)}; ValueError when the
+    game package is not there."""
+    names = tyre_sets.package_names(tyre_sets.read_index(game))
+    result = {"changed": [], "ambiguous": [], "missing": [], "locked": []}
+    resolved = {}
+
+    def resolve(where, old):
+        """The new game path of old, or None (reported as ambiguous or missing, once per place) when it stays."""
+        key = tyre_sets.norm(old)
+        if key not in resolved:
+            hits = [] if key in names else tyre_sets.renamed_candidates(names, old)
+            resolved[key] = (hits[0] if len(hits) == 1 else None, hits, key in names)
+        new, hits, listed = resolved[key]
+        if new is None and not listed:
+            line = {"where": where, "old": old}
+            result["ambiguous" if hits else "missing"].append(dict(line, candidates=hits) if hits else line)
+        return new
+
+    for tyre in list_tyres(work):
+        if "error" in tyre:
+            continue
+        new = resolve("own tyre %s" % tyre["id"], tyre["source"])
+        if new is not None:
+            result["changed"].append({"where": "own tyre %s" % tyre["id"], "old": tyre["source"], "new": new})
+            if not dry_run:
+                data = load_tyre(work, tyre["id"])
+                save_tyre(work, tyre["id"], data["name"], data["short"], new, data["values"])
+    for where, car_id, tune, version, locked in tyre_state_files(work):
+        try:
+            state = tyre_state(work, car_id, tune, version)
+            choice = parse_choice(state[TYRE_KEY]) if isinstance(state.get(TYRE_KEY), dict) else None
+        except (ValueError, OSError):
+            continue
+        if choice is None:
+            continue
+        mapping, steps = {}, []
+        for key in choice_keys(choice):
+            kind, rest = tyre_key(key) or (None, None)
+            new = resolve(where, rest) if kind == "game" else None
+            if new is not None:
+                mapping[tyre_sets.norm(key)] = GAME_KEY + new
+                steps.append({"where": where, "old": rest, "new": new})
+        if not mapping:
+            continue
+        if locked:
+            result["locked"] += steps
+            continue
+        result["changed"] += steps
+        if not dry_run:
+            state[TYRE_KEY] = remap_choice(choice, mapping)
+            save_tune_state(work, car_id, state, tune, version)
+    return result
 
 
 def key_label(work, key):
@@ -5961,6 +6111,24 @@ def cmd_tyre_delete():
     print("deleted tyre %s" % res["id"])
 
 
+def cmd_tyres_update():
+    pos, opts = cli_args(("game", "work"), ("dry-run",))
+    if pos:
+        usage()
+    dry = "dry-run" in opts
+    res = update_tyre_names(work_arg(opts), game_arg(opts), dry)
+    for r in res["changed"]:
+        print("%s%s: %s -> %s" % ("would change " if dry else "changed ", r["where"], r["old"], r["new"]))
+    for r in res["locked"]:
+        print("%s: locked, not changed (%s -> %s)" % (r["where"], r["old"], r["new"]))
+    for r in res["ambiguous"]:
+        print("ambiguous %s: %s (%s), left unchanged" % (r["where"], r["old"], ", ".join(r["candidates"])))
+    for r in res["missing"]:
+        print("missing %s: %s (no file with a load index in the game), left unchanged" % (r["where"], r["old"]))
+    if not any(res.values()):
+        print("nothing to update")
+
+
 def cmd_tyres_convert():
     pos, opts = cli_args(("car", "tune", "version", "name", "game", "work"), ("draft",))
     if pos or "name" not in opts:
@@ -6130,6 +6298,7 @@ COMMANDS = {
     "tyre-unset": cmd_tyre_unset,
     "tyre-delete": cmd_tyre_delete,
     "tyres-convert": cmd_tyres_convert,
+    "tyres-update": cmd_tyres_update,
     "garage": cmd_garage,
     "garage-set": cmd_garage_set,
     "garage-reset": cmd_garage_reset,

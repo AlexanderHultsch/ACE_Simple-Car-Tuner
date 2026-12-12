@@ -14,7 +14,7 @@ In the game the car is called **BMW M3 E46 CSL Tuned** (original car BMW M3 E46 
 | `setup.json` | the saved state of the Base (`ks_bmw_m3_e46_csl\tune_state.json`) |
 | `versions/v01/meta.json`, `versions/v01/setup.json` | name and saved state of Drift (`ks_bmw_m3_e46_csl\versions\v01\meta.json`, `...\tune_state.json`). Setting ids as in `tuner/catalogue.json` plus the keys `_turbo`, `_sounds` and `_tyres` (the tyres offered in the game) |
 | `tyres/*.json` | the two own tyres Drift uses (`tyres\*.json`, shared by all cars): "Drift front" (short DF) and "Drift rear" (DR) |
-| `last_build_record.json`, `versions/v01/last_build_record.json` | the records of the build of 2026-11-25 (`snapshots\ax_bmw_m3_e46_csl.json`, `versions\v01\snapshot.json`) |
+| `last_build_record.json`, `versions/v01/last_build_record.json` | the records of the build of 2026-12-12 for game 0.10.1 (`snapshots\ax_bmw_m3_e46_csl.json`, `versions\v01\snapshot.json`) |
 
 `tune_state.json` is git-ignored in the repository, which is why the copies here are called `setup.json`.
 
@@ -24,7 +24,7 @@ In the game the car is called **BMW M3 E46 CSL Tuned** (original car BMW M3 E46 
 - **Drivetrain:** Spool (power 0.85 / coast 0.7), final ratio 3.91, gear 1 = 3.5, gear 2 = 2.1.
 - **Steering and feel:** `steer_rod_ratio` 0.0022, steer ratio 14, force feedback multiplier 2.1 (stock 1.75), shared with the Base.
 - **Chassis:** mass 1450 kg (stock 1495), springs 54000 / 55000, anti-roll bars 36000 / 40000, spring collars 97.1 / 44.2 mm (they set the ride height, about 137 / 127 mm standing), static camber -3.1 / -0.5 deg (about -2.3 deg front on the road), brake torque 4700.
-- **Tyres:** own front and rear tyre (source Road 235/35 R19 and 265/30 R19 with 12 changed values each: grip, peak slip angle, carcass stiffness 38000, vertical stiffness 312000, front load reference 4320, supercar thermal curve ...). The game offers Drift, Supercar and Road tyres; Drift starts on the Drift tyres.
+- **Tyres:** own front and rear tyre (source: the game 0.10.1 Road tyres 235/35 R19 LI91 and 265/30 R19 LI93, with 12 changed values each: grip, peak slip angle, carcass stiffness 38000, vertical stiffness 312000, front load reference 4320, supercar thermal curve ...). The game offers Drift, Supercar and Road tyres; Drift starts on the Drift tyres.
 - **Sound:** turbo `turbo_quattro` (Audi Sport quattro), backfire `backfire_supra` (Toyota Supra MKIV). In the package this is the version's own sound part.
 - TC 0, fuel 29.
 

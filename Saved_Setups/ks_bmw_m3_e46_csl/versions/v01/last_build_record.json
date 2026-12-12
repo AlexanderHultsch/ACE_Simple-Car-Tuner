@@ -62,23 +62,23 @@
   "garage": {
     "fronts": [
       "own:bmw_e46_drift_front",
-      "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_235_35_19.tyre",
-      "game:content\\cars\\common_phsx\\tyres\\road\\road_235_35_19.tyre"
+      "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_235_35_19_li91.tyre",
+      "game:content\\cars\\common_phsx\\tyres\\road\\road_235_35_19_li91.tyre"
     ],
     "rears": [
       "own:bmw_e46_drift_rear",
-      "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_265_30_19.tyre",
-      "game:content\\cars\\common_phsx\\tyres\\road\\road_265_30_19.tyre"
+      "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_265_30_19_li93.tyre",
+      "game:content\\cars\\common_phsx\\tyres\\road\\road_265_30_19_li93.tyre"
     ],
     "start_front": "own:bmw_e46_drift_front",
     "start_rear": "own:bmw_e46_drift_rear",
     "labels": {
       "own:bmw_e46_drift_front": "Drift front",
-      "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_235_35_19.tyre": "Supercar 235/35 R19",
-      "game:content\\cars\\common_phsx\\tyres\\road\\road_235_35_19.tyre": "Road 235/35 R19",
+      "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_235_35_19_li91.tyre": "Supercar supercar 235 35 19 li91",
+      "game:content\\cars\\common_phsx\\tyres\\road\\road_235_35_19_li91.tyre": "Road road 235 35 19 li91",
       "own:bmw_e46_drift_rear": "Drift rear",
-      "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_265_30_19.tyre": "Supercar 265/30 R19",
-      "game:content\\cars\\common_phsx\\tyres\\road\\road_265_30_19.tyre": "Road 265/30 R19"
+      "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_265_30_19_li93.tyre": "Supercar supercar 265 30 19 li93",
+      "game:content\\cars\\common_phsx\\tyres\\road\\road_265_30_19_li93.tyre": "Road road 265 30 19 li93"
     }
   },
   "sounds": {
@@ -86,16 +86,16 @@
     "backfire": "event:/parts/backfires/backfire_supra"
   },
   "name": "BMW M3 E46 CSL Tuned",
-  "time": "2026-11-25T16:53:49Z",
+  "time": "2026-12-12T20:54:39Z",
   "changes": {
     "since": "last build",
     "settings": [],
     "extras": [
       {
         "kind": "garage",
-        "from": "front BMW E46 Drift front, Supercar 235/35 R19, Road 235/35 R19; rear BMW E46 Drift rear, Supercar 265/30 R19, Road 265/30 R19; starts on BMW E46 Drift front / BMW E46 Drift rear",
-        "to": "front Drift front, Supercar 235/35 R19, Road 235/35 R19; rear Drift rear, Supercar 265/30 R19, Road 265/30 R19; starts on Drift front / Drift rear",
-        "text": "Tyres: front Drift front, Supercar 235/35 R19, Road 235/35 R19; rear Drift rear, Supercar 265/30 R19, Road 265/30 R19; starts on Drift front / Drift rear"
+        "from": "front Drift front, Supercar 235/35 R19, Road 235/35 R19; rear Drift rear, Supercar 265/30 R19, Road 265/30 R19; starts on Drift front / Drift rear",
+        "to": "front Drift front, Supercar supercar 235 35 19 li91, Road road 235 35 19 li91; rear Drift rear, Supercar supercar 265 30 19 li93, Road road 265 30 19 li93; starts on Drift front / Drift rear",
+        "text": "Tyres: front Drift front, Supercar supercar 235 35 19 li91, Road road 235 35 19 li91; rear Drift rear, Supercar supercar 265 30 19 li93, Road road 265 30 19 li93; starts on Drift front / Drift rear"
       }
     ],
     "total": 48

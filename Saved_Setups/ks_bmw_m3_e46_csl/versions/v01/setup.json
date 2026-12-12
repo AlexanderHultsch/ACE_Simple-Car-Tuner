@@ -61,12 +61,12 @@
         "rear": "own:bmw_e46_drift_rear"
       },
       {
-        "front": "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_235_35_19.tyre",
-        "rear": "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_265_30_19.tyre"
+        "front": "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_235_35_19_li91.tyre",
+        "rear": "game:content\\cars\\common_phsx\\tyres\\supercar\\supercar_265_30_19_li93.tyre"
       },
       {
-        "front": "game:content\\cars\\common_phsx\\tyres\\road\\road_235_35_19.tyre",
-        "rear": "game:content\\cars\\common_phsx\\tyres\\road\\road_265_30_19.tyre"
+        "front": "game:content\\cars\\common_phsx\\tyres\\road\\road_235_35_19_li91.tyre",
+        "rear": "game:content\\cars\\common_phsx\\tyres\\road\\road_265_30_19_li93.tyre"
       }
     ],
     "split": false,
